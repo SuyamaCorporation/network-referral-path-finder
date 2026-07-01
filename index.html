@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>人脈ネットワーク 紹介経路 ファインダー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  canvas { cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  .tooltip { pointer-events: none; }
+</style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen" role="main">
+
+<header class="bg-gray-900 border-b border-gray-800 px-4 py-3 flex items-center gap-3">
+  <div class="text-blue-400 text-2xl" aria-hidden="true">🕸️</div>
+  <div>
+    <h1 class="text-lg font-bold text-white">人脈ネットワーク 紹介経路 ファインダー</h1>
+    <p class="text-xs text-gray-400">人脈を登録してBFS最短紹介経路を可視化</p>
+  </div>
+</header>
+
+<div class="flex h-[calc(100vh-56px)]">
+
+  <!-- Left Panel -->
+  <aside class="w-80 bg-gray-900 border-r border-gray-800 flex flex-col overflow-hidden" aria-label="人脈管理パネル">
+    <div class="p-4 border-b border-gray-800">
+      <h2 class="font-semibold text-sm text-gray-300 mb-3">人脈を追加</h2>
+      <div class="space-y-2">
+        <input id="inp-name" type="text" placeholder="名前 *" aria-label="名前"
+          class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-500 text-white placeholder-gray-500">
+        <input id="inp-company" type="text" placeholder="会社・組織" aria-label="会社・組織"
+          class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-500 text-white placeholder-gray-500">
+        <input id="inp-role" type="text" placeholder="役職" aria-label="役職"
+          class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-500 text-white placeholder-gray-500">
+        <div class="flex gap-2">
+          <div class="flex-1">
+            <label class="text-xs text-gray-500 mb-1 block">グループ色</label>
+            <select id="inp-group" aria-label="グループ色"
+              class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-2 text-sm focus:outline-none focus:border-blue-500 text-white">
+              <option value="blue">青 (IT・テック)</option>
+              <option value="green">緑 (ビジネス)</option>
+              <option value="purple">紫 (投資・金融)</option>
+              <option value="orange">橙 (クリエイター)</option>
+              <option value="red">赤 (医療・教育)</option>
+              <option value="gray">灰 (その他)</option>
+            </select>
+          </div>
+        </div>
+        <button id="btn-add-person" aria-label="人脈を追加"
+          class="w-full bg-blue-600 hover:bg-blue-500 text-white rounded px-3 py-2 text-sm font-medium transition-colors">
+          + 人脈を追加
+        </button>
+      </div>
+    </div>
+
+    <div class="p-4 border-b border-gray-800">
+      <h2 class="font-semibold text-sm text-gray-300 mb-3">つながりを追加</h2>
+      <div class="space-y-2">
+        <select id="conn-from" aria-label="起点の人"
+          class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-2 text-sm focus:outline-none focus:border-blue-500 text-white">
+          <option value="">起点の人を選択</option>
+        </select>
+        <select id="conn-to" aria-label="つながり先"
+          class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-2 text-sm focus:outline-none focus:border-blue-500 text-white">
+          <option value="">つながり先を選択</option>
+        </select>
+        <button id="btn-add-conn" aria-label="つながりを追加"
+          class="w-full bg-indigo-600 hover:bg-indigo-500 text-white rounded px-3 py-2 text-sm font-medium transition-colors">
+          ↔ つながりを追加
+        </button>
+      </div>
+    </div>
+
+    <div class="p-4 border-b border-gray-800">
+      <h2 class="font-semibold text-sm text-gray-300 mb-3">紹介経路を検索</h2>
+      <div class="space-y-2">
+        <select id="path-from" aria-label="出発点（自分）"
+          class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-2 text-sm focus:outline-none focus:border-blue-500 text-white">
+          <option value="">出発点（自分）</option>
+        </select>
+        <select id="path-to" aria-label="目標（ターゲット）"
+          class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-2 text-sm focus:outline-none focus:border-blue-500 text-white">
+          <option value="">目標（ターゲット）</option>
+        </select>
+        <button id="btn-find-path" aria-label="最短経路を検索"
+          class="w-full bg-emerald-600 hover:bg-emerald-500 text-white rounded px-3 py-2 text-sm font-medium transition-colors">
+          🔍 最短経路を検索
+        </button>
+      </div>
+    </div>
+
+    <div class="flex-1 overflow-y-auto p-4">
+      <h2 class="font-semibold text-sm text-gray-300 mb-2">登録済み人脈 (<span id="count">0</span>)</h2>
+      <div id="people-list" class="space-y-1" role="list" aria-label="登録済み人脈一覧"></div>
+    </div>
+
+    <div class="p-3 border-t border-gray-800 flex gap-2">
+      <button id="btn-clear" aria-label="全てクリア"
+        class="flex-1 bg-gray-700 hover:bg-red-700 text-white rounded px-2 py-1.5 text-xs transition-colors">
+        全クリア
+      </button>
+      <button id="btn-sample" aria-label="サンプルデータ読み込み"
+        class="flex-1 bg-gray-700 hover:bg-gray-600 text-white rounded px-2 py-1.5 text-xs transition-colors">
+        サンプル読込
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Canvas Area -->
+  <main class="flex-1 flex flex-col relative">
+    <canvas id="graph-canvas" class="flex-1 w-full" aria-label="人脈グラフ（BFS経路をビジュアル表示）"></canvas>
+
+    <!-- Path Result Panel -->
+    <div id="path-result" class="hidden absolute bottom-0 left-0 right-0 bg-gray-900 border-t border-gray-700 p-4 max-h-48 overflow-y-auto">
+      <div class="flex justify-between items-start mb-2">
+        <h3 class="font-semibold text-emerald-400">最短紹介経路</h3>
+        <button id="btn-close-result" aria-label="結果を閉じる" class="text-gray-500 hover:text-white text-sm">✕</button>
+      </div>
+      <div id="path-steps" class="text-sm text-gray-300 mb-3"></div>
+      <div id="intro-template" class="hidden">
+        <h4 class="text-xs font-semibold text-yellow-400 mb-1">紹介依頼文テンプレート</h4>
+        <pre id="intro-text" class="text-xs bg-gray-800 rounded p-3 whitespace-pre-wrap text-gray-300 leading-relaxed"></pre>
+        <button id="btn-copy-intro" aria-label="テンプレートをコピー"
+          class="mt-2 bg-yellow-600 hover:bg-yellow-500 text-white rounded px-3 py-1 text-xs transition-colors">
+          📋 テンプレートをコピー
+        </button>
+      </div>
+    </div>
+
+    <!-- Tooltip -->
+    <div id="tooltip" class="tooltip hidden absolute bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-xs text-white shadow-xl max-w-xs z-50">
+      <div id="tooltip-name" class="font-bold text-sm mb-0.5"></div>
+      <div id="tooltip-company" class="text-gray-400"></div>
+      <div id="tooltip-role" class="text-blue-300"></div>
+    </div>
+
+    <!-- Empty state -->
+    <div id="empty-state" class="absolute inset-0 flex items-center justify-center pointer-events-none">
+      <div class="text-center text-gray-600">
+        <div class="text-6xl mb-4" aria-hidden="true">🕸️</div>
+        <p class="text-lg font-medium">人脈を追加してグラフを構築</p>
+        <p class="text-sm mt-1">左パネルから名前・会社・役職を入力してください</p>
+        <p class="text-sm mt-1">または「サンプル読込」でデモを確認できます</p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+const COLORS = {
+  blue:   { node: '#3b82f6', glow: '#1d4ed8' },
+  green:  { node: '#10b981', glow: '#047857' },
+  purple: { node: '#8b5cf6', glow: '#6d28d9' },
+  orange: { node: '#f59e0b', glow: '#b45309' },
+  red:    { node: '#ef4444', glow: '#b91c1c' },
+  gray:   { node: '#6b7280', glow: '#374151' },
+};
+
+let people = [];
+let connections = [];
+let nodes = [];
+let pathHighlight = [];
+let dragging = null, dragOffX = 0, dragOffY = 0;
+let panX = 0, panY = 0, isPanning = false, panStartX = 0, panStartY = 0, panStartPanX = 0, panStartPanY = 0;
+
+const canvas = document.getElementById('graph-canvas');
+const ctx = canvas.getContext('2d');
+
+function save() {
+  localStorage.setItem('nrpf_people', JSON.stringify(people));
+  localStorage.setItem('nrpf_connections', JSON.stringify(connections));
+}
+
+function load() {
+  try {
+    people = JSON.parse(localStorage.getItem('nrpf_people') || '[]');
+    connections = JSON.parse(localStorage.getItem('nrpf_connections') || '[]');
+    rebuildNodes();
+  } catch {}
+}
+
+function rebuildNodes() {
+  const existing = {};
+  nodes.forEach(n => { existing[n.id] = { x: n.x, y: n.y }; });
+  nodes = people.map((p, i) => {
+    const angle = (i / Math.max(people.length, 1)) * Math.PI * 2;
+    const r = Math.min(canvas.width, canvas.height) * 0.3;
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+    return {
+      id: p.id,
+      x: existing[p.id]?.x ?? (cx + Math.cos(angle) * r),
+      y: existing[p.id]?.y ?? (cy + Math.sin(angle) * r),
+    };
+  });
+}
+
+function updateSelects() {
+  const ids = [
+    ['conn-from', 'conn-to', 'path-from', 'path-to']
+  ].flat();
+  ids.forEach(id => {
+    const sel = document.getElementById(id);
+    const cur = sel.value;
+    while (sel.options.length > 1) sel.remove(1);
+    people.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = `${p.name}（${p.company || '未設定'}）`;
+      sel.appendChild(opt);
+    });
+    sel.value = cur;
+  });
+  document.getElementById('count').textContent = people.length;
+}
+
+function updatePeopleList() {
+  const list = document.getElementById('people-list');
+  list.innerHTML = '';
+  people.forEach(p => {
+    const div = document.createElement('div');
+    div.className = 'flex items-center gap-2 py-1.5 px-2 rounded bg-gray-800 hover:bg-gray-750 group';
+    div.setAttribute('role', 'listitem');
+    const dot = document.createElement('div');
+    dot.className = 'w-2.5 h-2.5 rounded-full flex-shrink-0';
+    dot.style.backgroundColor = COLORS[p.group]?.node || '#6b7280';
+    const info = document.createElement('div');
+    info.className = 'flex-1 min-w-0';
+    info.innerHTML = `<div class="text-xs font-medium text-white truncate">${p.name}</div>
+      <div class="text-xs text-gray-500 truncate">${[p.company, p.role].filter(Boolean).join(' / ') || '—'}</div>`;
+    const del = document.createElement('button');
+    del.className = 'opacity-0 group-hover:opacity-100 text-red-500 hover:text-red-400 text-xs px-1 flex-shrink-0 transition-opacity';
+    del.textContent = '✕';
+    del.setAttribute('aria-label', `${p.name}を削除`);
+    del.addEventListener('click', () => deletePerson(p.id));
+    div.append(dot, info, del);
+    list.appendChild(div);
+  });
+}
+
+function deletePerson(id) {
+  people = people.filter(p => p.id !== id);
+  connections = connections.filter(c => c.a !== id && c.b !== id);
+  pathHighlight = [];
+  save(); rebuildNodes(); updateSelects(); updatePeopleList();
+  document.getElementById('path-result').classList.add('hidden');
+  draw();
+}
+
+function addPerson() {
+  const name = document.getElementById('inp-name').value.trim();
+  if (!name) { alert('名前は必須です'); return; }
+  const p = {
+    id: Date.now() + Math.random(),
+    name,
+    company: document.getElementById('inp-company').value.trim(),
+    role: document.getElementById('inp-role').value.trim(),
+    group: document.getElementById('inp-group').value,
+  };
+  people.push(p);
+  save(); rebuildNodes(); updateSelects(); updatePeopleList();
+  document.getElementById('inp-name').value = '';
+  document.getElementById('inp-company').value = '';
+  document.getElementById('inp-role').value = '';
+  document.getElementById('empty-state').classList.toggle('hidden', people.length > 0);
+  draw();
+}
+
+function addConnection() {
+  const a = document.getElementById('conn-from').value;
+  const b = document.getElementById('conn-to').value;
+  if (!a || !b || a === b) { alert('異なる2名を選択してください'); return; }
+  const exists = connections.some(c => (c.a === a && c.b === b) || (c.a === b && c.b === a));
+  if (exists) { alert('すでにつながっています'); return; }
+  connections.push({ a, b });
+  save(); draw();
+}
+
+// BFS
+function bfs(startId, endId) {
+  const queue = [[startId]];
+  const visited = new Set([startId]);
+  while (queue.length) {
+    const path = queue.shift();
+    const cur = path[path.length - 1];
+    if (cur === endId) return path;
+    const neighbors = connections
+      .filter(c => c.a === cur || c.b === cur)
+      .map(c => c.a === cur ? c.b : c.a)
+      .filter(n => !visited.has(n));
+    neighbors.forEach(n => {
+      visited.add(n);
+      queue.push([...path, n]);
+    });
+  }
+  return null;
+}
+
+function findPath() {
+  const fromId = document.getElementById('path-from').value;
+  const toId = document.getElementById('path-to').value;
+  if (!fromId || !toId) { alert('出発点とターゲットを選択してください'); return; }
+  if (fromId === toId) { alert('同じ人を選択しています'); return; }
+  const path = bfs(fromId, toId);
+  const resultPanel = document.getElementById('path-result');
+  const stepsDiv = document.getElementById('path-steps');
+  const introDiv = document.getElementById('intro-template');
+  if (!path) {
+    pathHighlight = [];
+    stepsDiv.innerHTML = '<span class="text-red-400">❌ 経路が見つかりません。つながりを追加してください。</span>';
+    introDiv.classList.add('hidden');
+    resultPanel.classList.remove('hidden');
+    draw();
+    return;
+  }
+  pathHighlight = path;
+  const nodes2 = path.map(id => people.find(p => p.id == id));
+  const steps = nodes2.map((p, i) => {
+    const arrow = i < nodes2.length - 1 ? ' → ' : '';
+    return `<span class="text-emerald-300 font-medium">${p.name}</span><span class="text-gray-500 text-xs">(${p.company || '?'})</span>${arrow}`;
+  }).join('');
+  stepsDiv.innerHTML = `<div class="mb-1">📍 ${path.length - 1} ホップで到達</div><div class="flex flex-wrap gap-0.5 items-center">${steps}</div>`;
+
+  // Generate intro template
+  if (path.length >= 2) {
+    const me = nodes2[0];
+    const target = nodes2[path.length - 1];
+    const intermediary = path.length >= 3 ? nodes2[path.length - 2] : null;
+    let tmpl = '';
+    if (intermediary) {
+      tmpl = `${intermediary.name} 様
+
+お世話になっております。${me.name}です。
+
+${intermediary.name}様とは以前よりお付き合いいただいており、ご縁に感謝しております。
+
+突然のご連絡で恐れ入りますが、${target.company || '御社'}の${target.name}様（${target.role || 'ご担当'}）をご紹介いただくことは可能でしょうか。
+
+${target.name}様とは、[目的・理由を記載] についてぜひ一度お話しさせていただきたく存じます。
+
+もし問題なければ、簡単なご紹介メールを1通いただけますと大変助かります。
+
+どうぞよろしくお願いいたします。
+
+${me.name}`;
+    } else {
+      tmpl = `${target.name} 様
+
+はじめまして。${me.name}と申します。
+
+${target.company || '貴社'}での${target.role || 'お取り組み'}に興味を持ち、直接ご連絡いたしました。
+
+[目的・理由を記載] についてぜひ一度お話しさせていただきたく存じます。
+
+ご多忙のところ恐縮ですが、30分ほどお時間をいただけますでしょうか。
+
+よろしくお願いいたします。
+
+${me.name}`;
+    }
+    document.getElementById('intro-text').textContent = tmpl;
+    introDiv.classList.remove('hidden');
+  } else {
+    introDiv.classList.add('hidden');
+  }
+
+  resultPanel.classList.remove('hidden');
+  draw();
+}
+
+// Drawing
+function resizeCanvas() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width;
+  canvas.height = rect.height - (document.getElementById('path-result').classList.contains('hidden') ? 0 : 192);
+  rebuildNodes();
+  draw();
+}
+
+function getNodeAt(x, y) {
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const n = nodes[i];
+    const p = people.find(pp => pp.id == n.id);
+    const nx = n.x + panX, ny = n.y + panY;
+    const dx = x - nx, dy = y - ny;
+    if (dx * dx + dy * dy < 22 * 22) return { node: n, person: p };
+  }
+  return null;
+}
+
+function draw() {
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // Grid
+  ctx.strokeStyle = '#1f2937';
+  ctx.lineWidth = 1;
+  for (let x = (panX % 40 + 40) % 40; x < w; x += 40) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+  for (let y = (panY % 40 + 40) % 40; y < h; y += 40) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+
+  // Edges
+  connections.forEach(c => {
+    const na = nodes.find(n => n.id == c.a);
+    const nb = nodes.find(n => n.id == c.b);
+    if (!na || !nb) return;
+    const inPath = pathHighlight.length > 1 && pathHighlight.some((id, i) =>
+      i < pathHighlight.length - 1 &&
+      ((id == c.a && pathHighlight[i + 1] == c.b) || (id == c.b && pathHighlight[i + 1] == c.a))
+    );
+    ctx.beginPath();
+    ctx.moveTo(na.x + panX, na.y + panY);
+    ctx.lineTo(nb.x + panX, nb.y + panY);
+    if (inPath) {
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([]);
+    } else {
+      ctx.strokeStyle = '#374151';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
+
+  // Nodes
+  nodes.forEach((n, i) => {
+    const p = people.find(pp => pp.id == n.id);
+    if (!p) return;
+    const col = COLORS[p.group] || COLORS.gray;
+    const nx = n.x + panX, ny = n.y + panY;
+    const inPath = pathHighlight.includes(p.id);
+    const r = inPath ? 22 : 18;
+
+    // Glow
+    if (inPath) {
+      const grad = ctx.createRadialGradient(nx, ny, 0, nx, ny, r + 8);
+      grad.addColorStop(0, col.node + 'aa');
+      grad.addColorStop(1, 'transparent');
+      ctx.beginPath();
+      ctx.arc(nx, ny, r + 8, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+
+    // Circle
+    ctx.beginPath();
+    ctx.arc(nx, ny, r, 0, Math.PI * 2);
+    ctx.fillStyle = inPath ? col.node : col.glow;
+    ctx.fill();
+    ctx.strokeStyle = inPath ? '#fff' : col.node;
+    ctx.lineWidth = inPath ? 2.5 : 1.5;
+    ctx.stroke();
+
+    // Initial
+    ctx.fillStyle = '#fff';
+    ctx.font = `bold ${r - 4}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(p.name[0], nx, ny);
+
+    // Label
+    ctx.fillStyle = '#e5e7eb';
+    ctx.font = '11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(p.name, nx, ny + r + 4);
+    if (p.company) {
+      ctx.fillStyle = '#6b7280';
+      ctx.font = '9px sans-serif';
+      ctx.fillText(p.company, nx, ny + r + 16);
+    }
+  });
+}
+
+// Events
+canvas.addEventListener('mousedown', e => {
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left, y = e.clientY - rect.top;
+  const hit = getNodeAt(x, y);
+  if (hit) {
+    dragging = hit.node;
+    dragOffX = x - hit.node.x - panX;
+    dragOffY = y - hit.node.y - panY;
+  } else {
+    isPanning = true;
+    panStartX = x; panStartY = y;
+    panStartPanX = panX; panStartPanY = panY;
+  }
+});
+
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left, y = e.clientY - rect.top;
+  if (dragging) {
+    dragging.x = x - dragOffX - panX;
+    dragging.y = y - dragOffY - panY;
+    draw();
+  } else if (isPanning) {
+    panX = panStartPanX + x - panStartX;
+    panY = panStartPanY + y - panStartY;
+    draw();
+  } else {
+    const hit = getNodeAt(x, y);
+    const tt = document.getElementById('tooltip');
+    if (hit) {
+      document.getElementById('tooltip-name').textContent = hit.person.name;
+      document.getElementById('tooltip-company').textContent = hit.person.company || '';
+      document.getElementById('tooltip-role').textContent = hit.person.role || '';
+      tt.style.left = (e.clientX - canvas.getBoundingClientRect().left + 12) + 'px';
+      tt.style.top = (e.clientY - canvas.getBoundingClientRect().top - 10) + 'px';
+      tt.classList.remove('hidden');
+    } else {
+      tt.classList.add('hidden');
+    }
+  }
+});
+
+canvas.addEventListener('mouseup', () => { dragging = null; isPanning = false; });
+canvas.addEventListener('mouseleave', () => { dragging = null; isPanning = false; document.getElementById('tooltip').classList.add('hidden'); });
+
+document.getElementById('btn-add-person').addEventListener('click', addPerson);
+document.getElementById('inp-name').addEventListener('keydown', e => { if (e.key === 'Enter') addPerson(); });
+document.getElementById('btn-add-conn').addEventListener('click', addConnection);
+document.getElementById('btn-find-path').addEventListener('click', findPath);
+document.getElementById('btn-close-result').addEventListener('click', () => {
+  document.getElementById('path-result').classList.add('hidden');
+  pathHighlight = [];
+  draw();
+});
+document.getElementById('btn-clear').addEventListener('click', () => {
+  if (!confirm('全てのデータをクリアしますか？')) return;
+  people = []; connections = []; nodes = []; pathHighlight = [];
+  localStorage.removeItem('nrpf_people');
+  localStorage.removeItem('nrpf_connections');
+  updateSelects(); updatePeopleList();
+  document.getElementById('path-result').classList.add('hidden');
+  document.getElementById('empty-state').classList.remove('hidden');
+  draw();
+});
+
+document.getElementById('btn-sample').addEventListener('click', () => {
+  people = [
+    { id: 1, name: '自分', company: '自社', role: 'CEO', group: 'blue' },
+    { id: 2, name: '田中', company: 'テックA社', role: 'CTO', group: 'blue' },
+    { id: 3, name: '鈴木', company: 'VC Fund', role: 'パートナー', group: 'purple' },
+    { id: 4, name: '山田', company: 'スタートアップB', role: '代表', group: 'green' },
+    { id: 5, name: '佐藤', company: '大手C社', role: '部長', group: 'green' },
+    { id: 6, name: '渡辺', company: 'メディアD', role: '編集長', group: 'orange' },
+    { id: 7, name: '伊藤', company: '投資会社E', role: 'アナリスト', group: 'purple' },
+  ];
+  connections = [
+    { a: 1, b: 2 }, { a: 1, b: 3 }, { a: 2, b: 4 }, { a: 3, b: 5 },
+    { a: 4, b: 6 }, { a: 5, b: 7 }, { a: 3, b: 7 }, { a: 2, b: 5 },
+  ];
+  save(); rebuildNodes(); updateSelects(); updatePeopleList();
+  document.getElementById('empty-state').classList.add('hidden');
+  draw();
+});
+
+document.getElementById('btn-copy-intro').addEventListener('click', () => {
+  const text = document.getElementById('intro-text').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('btn-copy-intro');
+    btn.textContent = '✅ コピーしました！';
+    setTimeout(() => btn.textContent = '📋 テンプレートをコピー', 2000);
+  });
+});
+
+window.addEventListener('resize', () => { resizeCanvas(); });
+
+load();
+resizeCanvas();
+updateSelects();
+updatePeopleList();
+document.getElementById('empty-state').classList.toggle('hidden', people.length > 0);
+</script>
+</body>
+</html>
